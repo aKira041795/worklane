@@ -1,0 +1,15 @@
+# Lower-case substrings that mean "this provider will not answer, try the next one".
+# Success/failure is decided by the process EXIT STATUS; these patterns only
+# CLASSIFY a failure, so a lane that legitimately writes about quotas is never
+# misread as an exhausted model.
+credit_balance_exhausted
+insufficient_quota
+rate_limit_exceeded
+rate limit reached
+usage limit reached
+out of credits
+quota exceeded
+resource_exhausted
+context_length_exceeded
+conversation limit
+429

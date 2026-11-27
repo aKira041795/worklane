@@ -1,0 +1,21 @@
+# Harness evidence — machine-local, bulky, regenerated on demand
+.ai/runs/
+.ai/models.json
+.ai/bundles/
+
+# Language / tool noise
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+node_modules/
+dist/
+build/
+target/
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+*.swp
+
+# Note: .ai/contracts/ is intentionally NOT ignored — contracts are decisions.

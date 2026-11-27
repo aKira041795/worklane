@@ -1,0 +1,15 @@
+# Model fallback chain — first AVAILABLE model wins.
+#
+# Format: <provider>/<model>
+# Rules that this file encodes (each one bought with a lost lane):
+#   * At least TWO entries. One exhausted provider must never stop the work.
+#   * A model inside cooldown is SKIPPED, never retried. Retrying an exhausted
+#     provider spends the next 40 minutes relearning one fact.
+#   * Order by cost-per-unit-of-work, cheapest reliable first.
+#   * Never put a local inference model in a lane's path: on modest hardware a
+#     small local model can take minutes to emit four tokens.
+#
+# Edit these to the providers you actually have.
+deepseek/deepseek-v4-flash
+openai/gpt-5.6-terra
+anthropic/claude-sonnet-4

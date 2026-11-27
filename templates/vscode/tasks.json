@@ -1,0 +1,54 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "wl: doctor",
+      "type": "shell",
+      "command": "python3 tools/wl.py doctor",
+      "windows": { "command": "python tools\\wl.py doctor" },
+      "problemMatcher": []
+    },
+    {
+      "label": "wl: selftest",
+      "type": "shell",
+      "command": "python3 tools/wl.py selftest",
+      "windows": { "command": "python tools\\wl.py selftest" },
+      "problemMatcher": []
+    },
+    {
+      "label": "wl: gate (contract)",
+      "type": "shell",
+      "command": "python3 tools/wl.py gate run --contract ${input:contract}",
+      "windows": { "command": "python tools\\wl.py gate run --contract ${input:contract}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "wl: lane (contract)",
+      "type": "shell",
+      "command": "python3 tools/wl.py lane run --contract ${input:contract} --chain --model-cmd \"${input:modelCmd}\"",
+      "windows": { "command": "python tools\\wl.py lane run --contract ${input:contract} --chain --model-cmd \"${input:modelCmd}\"" },
+      "problemMatcher": []
+    },
+    {
+      "label": "wl: board",
+      "type": "shell",
+      "command": "python3 tools/wl.py board",
+      "windows": { "command": "python tools\\wl.py board" },
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "contract",
+      "type": "promptString",
+      "description": "Path to a contract JSON",
+      "default": ".ai/contracts/task.json"
+    },
+    {
+      "id": "modelCmd",
+      "type": "promptString",
+      "description": "Model command template ({model} and {prompt_file} are substituted)",
+      "default": "myagent --model {model} --prompt-file {prompt_file}"
+    }
+  ]
+}
