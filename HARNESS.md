@@ -1055,7 +1055,8 @@ wl.py selftest
 │   ├── 05-context-efficiency.md
 │   ├── 06-instructions-skills-agents.md
 │   ├── 07-evidence-and-review.md
-│   └── 08-security.md
+│   ├── 08-security.md
+│   └── 09-design-discussion.md          # alternatives considered, and why they lost
 ├── templates/
 │   ├── vscode/{mcp.json,settings.json,tasks.json,keybindings.json}
 │   └── github/{copilot-instructions.md,instructions,skills,prompts,agents}

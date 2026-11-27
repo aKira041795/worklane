@@ -59,6 +59,7 @@ Then hand `HARNESS.md` to your AI agent:
 | `QUICKSTART.md` | the 15-minute path for one real task |
 | `ARCHITECTURE.md` | the parts, the flow, and why each decision was made |
 | `ROADMAP.md` | proposed extensions, with the failure each would remove |
+| `docs/09-design-discussion.md` | alternatives considered (bash, YAML, embeddings, auto-retry) and why each lost |
 | `tools/wl.py` | portable core: doctor, contract, gate, lane, board, models, selftest |
 | `tools/wl`, `tools/wl.cmd` | OS entry points |
 | `tools/model-chain.txt` | ordered model fallback chain |
