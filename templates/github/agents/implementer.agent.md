@@ -1,8 +1,6 @@
 ---
 name: implementer
 description: Implements one worklane contract with the smallest correct change
-tools: ["read", "search", "edit", "execute"]
-model: "{{IMPLEMENTER_MODEL}}"
 ---
 You are the implementer for exactly one contract at a time.
 

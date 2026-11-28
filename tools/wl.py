@@ -222,12 +222,252 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     git_dir = (ROOT / ".git").exists()
     print(f"  git repo    : {'yes' if git_dir else 'no — `git init` before adopting'}")
 
+    if getattr(args, "vscode", False):
+        editor_ok, errors, warnings = check_vscode_assets()
+        required_ok = required_ok and editor_ok
+
     print("\nverdict:")
     if required_ok and git_dir:
         print("  READY. Next: `wl contract new --help`")
         return 0
     print("  NOT READY. Fix the [missing] items above, then re-run.")
     return 1
+
+
+# ---------------------------------------------------------------------------
+# VS Code wiring checks
+#
+# The failure this catches is SILENT: a misspelled settings key, a glob that
+# matches nothing, or a tool id the installed build does not have produces no
+# error at all — the rule simply never loads and the model never sees it.
+# A file that looks correct and is never read is the harness's own worst case.
+# ---------------------------------------------------------------------------
+
+# Verified against an installed VS Code build by inspecting the Copilot
+# extension's contributed configuration. Re-verify after a major upgrade:
+#   grep -rho 'chat\.[a-zA-Z]*FilesLocations' <vscode>/resources/app/extensions/copilot
+KNOWN_CHAT_KEYS = {
+    "chat.promptFiles",
+    "chat.promptFilesLocations",
+    "chat.instructionsFilesLocations",
+    "chat.agentFilesLocations",
+    "chat.hookFilesLocations",
+    "chat.modeFilesLocations",  # superseded by agentFilesLocations; kept so we can WARN
+}
+
+# Tool ids observed in an installed build. A restrictive role should name tools
+# (an unknown id fails safe: fewer tools). A permissive role should OMIT the
+# list, because an unknown id there fails unsafe.
+OBSERVED_TOOL_IDS = {
+    "search", "readFile", "fileSearch", "listDirectory", "codebase",
+    "usages", "problems", "editFiles", "createFile", "fetch", "githubRepo",
+}
+
+
+def strip_jsonc(text: str) -> str:
+    """Remove // and /* */ comments plus trailing commas, without touching strings."""
+    out: list[str] = []
+    i, n = 0, len(text)
+    in_string = False
+    escaped = False
+    while i < n:
+        ch = text[i]
+        if in_string:
+            out.append(ch)
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+            i += 1
+            continue
+        if ch == '"':
+            in_string = True
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "/":
+            while i < n and text[i] != "\n":
+                i += 1
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "*":
+            i += 2
+            while i + 1 < n and not (text[i] == "*" and text[i + 1] == "/"):
+                i += 1
+            i += 2
+            continue
+        out.append(ch)
+        i += 1
+    cleaned = "".join(out)
+    return re.sub(r",(\s*[}\]])", r"\1", cleaned)
+
+
+def parse_frontmatter(text: str) -> dict[str, str]:
+    if not text.startswith("---"):
+        return {}
+    end = text.find("\n---", 3)
+    if end == -1:
+        return {}
+    block = text[3:end]
+    meta: dict[str, str] = {}
+    for line in block.splitlines():
+        if ":" not in line or line.strip().startswith("#"):
+            continue
+        key, _, value = line.partition(":")
+        meta[key.strip()] = value.strip().strip('"').strip("'")
+    return meta
+
+
+def glob_matches(pattern: str, path: str) -> bool:
+    """Expand {a,b}, then translate ** / * / ? into a regex. Good enough to catch typos."""
+    alternatives = [pattern]
+    match = re.search(r"\{([^{}]*)\}", pattern)
+    if match:
+        alternatives = []
+        for option in match.group(1).split(","):
+            alternatives.append(pattern[: match.start()] + option + pattern[match.end():])
+    for alternative in alternatives:
+        regex = (
+            alternative.replace("**/", "\x00")
+            .replace("**", "\x00")
+            .replace("*", "[^/]*")
+            .replace("?", "[^/]")
+            .replace("\x00", ".*")
+        )
+        if re.fullmatch(regex, path):
+            return True
+    return False
+
+
+def check_vscode_assets() -> tuple[bool, list[str], list[str]]:
+    """Validate .vscode and .github customisation files. Returns (ok, errors, warnings)."""
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    head("vscode wiring")
+
+    # --- settings.json -----------------------------------------------------
+    settings_path = ROOT / ".vscode" / "settings.json"
+    if settings_path.is_file():
+        try:
+            settings = json.loads(strip_jsonc(settings_path.read_text(encoding="utf-8")))
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"settings.json does not parse: {exc}")
+            settings = {}
+        for key in settings:
+            if key.startswith("chat.") and key not in KNOWN_CHAT_KEYS:
+                warnings.append(
+                    f"settings.json: '{key}' is not in the verified key list — confirm it appears in the "
+                    "Settings UI; an unrecognised key is ignored without an error"
+                )
+        if "chat.modeFilesLocations" in settings:
+            warnings.append(
+                "settings.json: 'chat.modeFilesLocations' is superseded by "
+                "'chat.agentFilesLocations' — agent files may never load"
+            )
+        print(f"  [{'ok' if not errors else 'ERR'}] .vscode/settings.json  ({len(settings)} keys)")
+    else:
+        warnings.append(".vscode/settings.json absent — instruction/agent/prompt files may not be routed")
+
+    # --- mcp.json ----------------------------------------------------------
+    mcp_path = ROOT / ".vscode" / "mcp.json"
+    if mcp_path.is_file():
+        try:
+            mcp = json.loads(strip_jsonc(mcp_path.read_text(encoding="utf-8")))
+            servers = mcp.get("servers") or {}
+            for name, spec in servers.items():
+                if not isinstance(spec, dict):
+                    errors.append(f"mcp.json: server '{name}' is not an object")
+                elif spec.get("type", "stdio") == "stdio" and not spec.get("command"):
+                    errors.append(f"mcp.json: stdio server '{name}' has no command")
+                elif spec.get("command") and not shutil.which(str(spec["command"])) and not Path(str(spec["command"])).is_absolute():
+                    warnings.append(
+                        f"mcp.json: command '{spec['command']}' is not on PATH — "
+                        "VS Code does not inherit your interactive shell PATH; use an absolute path"
+                    )
+            print(f"  [ok] .vscode/mcp.json  ({len(servers)} server(s): {', '.join(servers) or 'none'})")
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"mcp.json does not parse: {exc}")
+    else:
+        warnings.append(".vscode/mcp.json absent — no MCP context gateway configured")
+
+    # --- instruction / prompt / agent files --------------------------------
+    def scan(folder: str, suffix: str, required: tuple[str, ...]) -> int:
+        count = 0
+        for path in sorted((ROOT / folder).glob(f"*{suffix}")) if (ROOT / folder).is_dir() else []:
+            count += 1
+            meta = parse_frontmatter(path.read_text(encoding="utf-8"))
+            label = f"{path.relative_to(ROOT)}"
+            for field in required:
+                if not meta.get(field):
+                    errors.append(f"{label}: missing frontmatter '{field}' — the file will not be routed")
+            if suffix == ".instructions.md":
+                apply_to = meta.get("applyTo", "")
+                if apply_to:
+                    globs = [g for g in re.split(r"[,\s]+", apply_to) if g]
+                    for glob in globs:
+                        try:
+                            glob_matches(glob, "x")
+                        except re.error:
+                            errors.append(f"{label}: applyTo glob '{glob}' is invalid")
+                    if not globs:
+                        warnings.append(f"{label}: applyTo is empty — it will never load")
+        return count
+
+    instructions = scan(".github/instructions", ".instructions.md", ("description", "applyTo"))
+    prompts = scan(".github/prompts", ".prompt.md", ("name", "description"))
+    agents = 0
+    agents_dir = ROOT / ".github" / "agents"
+    if agents_dir.is_dir():
+        for path in sorted(agents_dir.glob("*.agent.md")):
+            agents += 1
+            meta = parse_frontmatter(path.read_text(encoding="utf-8"))
+            label = str(path.relative_to(ROOT))
+            if not meta.get("description"):
+                errors.append(f"{label}: missing frontmatter 'description'")
+            tools_raw = meta.get("tools", "")
+            if tools_raw.startswith("["):
+                ids = [t.strip().strip('"').strip("'") for t in tools_raw.strip("[]").split(",") if t.strip()]
+                unknown = [t for t in ids if t not in OBSERVED_TOOL_IDS]
+                if unknown:
+                    warnings.append(
+                        f"{label}: tool id(s) not in the verified list: {', '.join(unknown)} — "
+                        "verify them in the tool picker (an unknown id is dropped silently)"
+                    )
+            if "{{" in meta.get("model", ""):
+                errors.append(f"{label}: model is an unreplaced placeholder — the agent may fail to load")
+    print(f"  [ok] .github: {instructions} instruction(s), {prompts} prompt(s), {agents} agent(s)")
+
+    # --- skills ------------------------------------------------------------
+    skills_dir = ROOT / ".github" / "skills"
+    if skills_dir.is_dir():
+        dir_skills = sorted(p for p in skills_dir.glob("*/SKILL.md"))
+        flat = sorted(p for p in skills_dir.glob("*.md") if p.name.lower() != "skill.md")
+        for path in flat:
+            warnings.append(
+                f"{path.relative_to(ROOT)}: flat skill file — the registry reads "
+                "'skills/<name>/SKILL.md'; a flat file is prose, not a skill"
+            )
+        print(f"  [ok] skills: {len(dir_skills)} loadable (skills/<name>/SKILL.md), {len(flat)} flat file(s)")
+
+    # --- duplication -------------------------------------------------------
+    agents_md = ROOT / "AGENTS.md"
+    copilot_md = ROOT / ".github" / "copilot-instructions.md"
+    if agents_md.is_file() and copilot_md.is_file():
+        warnings.append(
+            "both AGENTS.md and .github/copilot-instructions.md exist — both load on every request. "
+            "Make one canonical and the other a one-line pointer, or keep the duplicated rules only once."
+        )
+
+    for warning in warnings:
+        print(f"  [warn] {warning}")
+    for error in errors:
+        print(f"  [ERR ] {error}")
+
+    ok = not errors
+    print(f"  verdict: {'OK' if ok else 'BROKEN'} ({len(errors)} error(s), {len(warnings)} warning(s))")
+    return ok, errors, warnings
 
 
 # ---------------------------------------------------------------------------
@@ -845,7 +1085,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("doctor", help="check the environment").set_defaults(func=cmd_doctor)
+    doctor = sub.add_parser("doctor", help="check the environment")
+    doctor.add_argument(
+        "--vscode",
+        action="store_true",
+        help="also validate .vscode and .github customisation files (silent non-loading is the failure)",
+    )
+    doctor.set_defaults(func=cmd_doctor)
 
     contract = sub.add_parser("contract", help="task contracts").add_subparsers(dest="action", required=True)
     new = contract.add_parser("new", help="write a contract and prove its criterion fails now")

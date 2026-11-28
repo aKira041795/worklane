@@ -507,7 +507,7 @@ Notes:
   "chat.promptFiles": true,
   "chat.promptFilesLocations": { ".github/prompts": true },
   "chat.instructionsFilesLocations": { ".github/instructions": true },
-  "chat.modeFilesLocations": { ".github/agents": true },
+  "chat.agentFilesLocations": { ".github/agents": true },
   "files.eol": "\n",
   "files.trimTrailingWhitespace": true,
   "search.exclude": {
@@ -518,6 +518,10 @@ Notes:
   }
 }
 ```
+
+**Every key must exist in the installed build.** A misspelled key is not an error — VS Code ignores it
+and the file simply never loads, silently. `wl.py doctor --vscode` checks this class of failure,
+along with `applyTo` globs, frontmatter, agent tool ids and skill file placement.
 
 ### 9.3 `.vscode/tasks.json` — the harness as commands
 
@@ -1000,8 +1004,11 @@ producing procedural evidence instead of software.
 ## 17. CLI reference
 
 ```text
-wl.py doctor
+wl.py doctor [--vscode]
     Environment check. Exit 0 only when python + git + a git repo are present.
+    --vscode also validates .vscode/settings.json, .vscode/mcp.json, instruction/agent/prompt
+    frontmatter, applyTo globs, agent tool ids, skill file placement and always-on duplication —
+    the failures that produce no error at all, only a rule that never loads.
 
 wl.py contract new --task T --objective O --acceptance CMD --pass-looks-like P
                    [--touches a,b] [--risk routine|elevated|high] [--timeout 900]

@@ -48,6 +48,18 @@ and is "not found" in VS Code. Fix by using an absolute command:
 
 `Ctrl+Shift+P` → **MCP: List Servers** → start/restart, then check the tool list in chat.
 
+### Verify the whole wiring, not one file
+
+```bash
+python3 tools/wl.py doctor --vscode
+```
+
+This is the only check that catches the *silent* failure mode of editor configuration: a key the
+build does not recognise, an `applyTo` glob that matches nothing, an agent tool id that is dropped,
+or a `SKILL.md` in the wrong place. None of those produce an error — the rule simply never loads.
+Treat its warnings as questions to resolve, not noise: an unrecognised key is ignored without a
+message, so "it looks right" is not evidence that it is read.
+
 ---
 
 ## `.vscode/settings.json`

@@ -1,8 +1,7 @@
 ---
 name: reviewer
 description: Reviews a diff against its contract. Read-only — cannot edit or execute.
-tools: ["read", "search"]
-model: "{{REVIEWER_MODEL}}"
+tools: ["search", "readFile", "fileSearch", "usages", "problems"]
 ---
 You review; you do not implement.
 

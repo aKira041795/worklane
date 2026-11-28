@@ -23,6 +23,10 @@ python3 tools/wl.py doctor
 Expect `verdict: READY`. If git is missing or the folder is not a repo, fix that first — the
 harness records `base_rev` and refuses to pretend it did.
 
+Once you have copied the editor files from `templates/`, re-run the same command with `--vscode`.
+It reports the failures that are invisible in the editor: an unrecognised settings key, a glob that
+matches nothing, an agent tool id the build drops, a skill file in the wrong place.
+
 ## 02 · Prove the harness (2 min)
 
 ```bash
